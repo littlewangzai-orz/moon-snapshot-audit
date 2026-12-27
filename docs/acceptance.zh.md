@@ -6,7 +6,7 @@
 
 ```bash
 export PATH="$HOME/.moon/bin:$PATH"
-moon version --all --no-path
+moon version --all
 moon update
 ./scripts/demo.sh
 ./scripts/verify.sh
@@ -16,9 +16,9 @@ python3 scripts/upstream.py "$cli"
 ```
 
 ```text
-moon 0.1.20261218 (6ec65ea 2026-12-18)
-moonc v1.0.0-rc3+59b6157b9 (2026-12-22)
-moonrun 0.1.20261218 (6ec65ea 2026-12-18)
+moon 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moon
+moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
+moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 ```
 
 ## 功能和证据
@@ -37,6 +37,15 @@ moonrun 0.1.20261218 (6ec65ea 2026-12-18)
 | 文本、帮助、清单与 JSON | `cmd/audit/main.mbt`，同一端到端命令 | 验证退出码 0、1、2，空输入提示、所有位置和建议。构建目录、快照目录、FIFO 和链接循环无误扫。扫描工具自身的 9 份源码得 0 个目标、0 条诊断。 |
 | 固定种子独立参照 | `python3 scripts/reference.py "$cli"` | 种子 2839，128 项中 29 项无共享、99 项合计 174 个共享组。先按生成计划构造目录、测试序号和目标的预期映射，再渲染源码。比较目标、所有者、全部位置、诊断和退出码。重排文件创建顺序后再跑，JSON 逐字节相同。 |
 | 构建与接口 | `scripts/verify.sh` 中 `moon fmt --check`、`moon check --target native --deny-warn`、`moon build --target native`、`moon test --target native`、`moon info --target native` | 本地通过，16 项 MoonBit 测试全部通过。已核读 `pkg.generated.mbti`，公开类型不暴露解析器内部数据。 |
+
+## 干净副本与打包复验
+
+**本地通过。** 在临时 HOME 里用 `scripts/install-linux.sh` 重新下载并校验 SDK 与 core，运行 `moon update`。从本地 Git 仓库执行 `git clone --no-hardlinks`，确认起初不存在 `_build` 与 `.mooncakes`。从副本运行 README 的演示、构建、帮助、清单、空输入 JSON、临时个人目录安装、CI 命令、消费示例、整套验证和两个隔离实验。演示与 README 输出用 `diff -u` 对比一致，最后 `git diff --exit-code` 通过且 `git status --porcelain` 为空。
+
+- `moon package --list` 检查成功，生成 `_build/publish/local-moon-snapshot-audit-0.1.0.zip`。因尚无获授权的公开仓库，出现 `repository` 未设置的警告，发布前须补上。
+- `python3 scripts/package_check.py` 检查 ZIP 内的 19 个文件，逐项对比允许列表与实际字节。仅含许可和归属、README、三份文档、库与测试、CLI 和必要接口及清单。构建目录、依赖、临时输入、脚本、账户文件和外部样本均不在包内。
+- 上述脚本把 ZIP 解压到独立临时工作区，另建消费模块，通过 `moon work init library app` 导入解压的库。实测输出 `0 -> 1: lib/__snapshot__/log.txt (2 owners)`。这一步验证本地源码包，Mooncakes 发布后的远端拉取仍待本人授权。
+- `.github/workflows/ci.yml` 固定 SDK 构建和归档 SHA-256，只读检出，在 Linux 运行核心验收，不上传、不发布。GitHub 托管环境尚未执行。
 
 ## 两个隔离实验
 
