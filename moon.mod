@@ -1,4 +1,4 @@
-name = "local/moon-snapshot-audit"
+name = "littlewangzai-orz/moon-snapshot-audit"
 
 version = "0.1.0"
 
@@ -9,6 +9,8 @@ import {
 }
 
 readme = "README.md"
+
+repository = "https://github.com/littlewangzai-orz/moon-snapshot-audit"
 
 license = "Apache-2.0"
 

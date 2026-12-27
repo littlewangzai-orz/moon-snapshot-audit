@@ -1,6 +1,8 @@
 # 本地验收记录
 
-2026-12-27，北京时间。Linux x86-64，WSL2 内核 6.6.114.1，GCC 13.3.0，Python 3.12.3。以下只记录本地事实。GitHub Actions 已配置，远端未验证。尚未提交给主办方。
+2026-12-27，北京时间。Linux x86-64，WSL2 内核 6.6.114.1，GCC 13.3.0，Python 3.12.3。以下保留首次本地验收时的环境和结果。
+
+**发布准备**　[公开仓库](https://github.com/littlewangzai-orz/moon-snapshot-audit) 的[首次远端 CI](https://github.com/littlewangzai-orz/moon-snapshot-audit/actions/runs/52081714353) 已通过。正式模块名为 `littlewangzai-orz/moon-snapshot-audit`。注册表发布状态请用 `moon view littlewangzai-orz/moon-snapshot-audit@0.1.0` 查询。
 
 ## 从源码仓库复跑
 
@@ -42,10 +44,10 @@ moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 
 **本地通过。** 在临时 HOME 里用 `scripts/install-linux.sh` 重新下载并校验 SDK 与 core，运行 `moon update`。从本地 Git 仓库执行 `git clone --no-hardlinks`，确认起初不存在 `_build` 与 `.mooncakes`。从副本运行 README 的演示、构建、帮助、清单、空输入 JSON、临时个人目录安装、CI 命令、消费示例、整套验证和两个隔离实验。演示与 README 输出用 `diff -u` 对比一致，最后 `git diff --exit-code` 通过且 `git status --porcelain` 为空。
 
-- `moon package --list` 检查成功，生成 `_build/publish/local-moon-snapshot-audit-0.1.0.zip`。因尚无获授权的公开仓库，出现 `repository` 未设置的警告，发布前须补上。
+- `moon package --list` 检查成功，生成 `_build/publish/local-moon-snapshot-audit-0.1.0.zip`。这是首版的本地包名。发布准备阶段已补全仓库链接并迁移至正式模块名。
 - `python3 scripts/package_check.py` 检查 ZIP 内的 19 个文件，逐项对比允许列表与实际字节。仅含许可和归属、README、三份文档、库与测试、CLI 和必要接口及清单。构建目录、依赖、临时输入、脚本、账户文件和外部样本均不在包内。
 - 上述脚本把 ZIP 解压到独立临时工作区，另建消费模块，通过 `moon work init library app` 导入解压的库。实测输出 `0 -> 1: lib/__snapshot__/log.txt (2 owners)`。这一步验证本地源码包，Mooncakes 发布后的远端拉取仍待本人授权。
-- `.github/workflows/ci.yml` 固定 SDK 构建和归档 SHA-256，只读检出，在 Linux 运行核心验收，不上传、不发布。GitHub 托管环境尚未执行。
+- `.github/workflows/ci.yml` 固定 SDK 构建和归档 SHA-256，只读检出，在 Linux 运行核心验收，不上传、不发布。远端运行记录见本文开头。
 
 ## 两个隔离实验
 
@@ -70,12 +72,12 @@ moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 
 本地时间线可用 `git log --reverse --format='%h %aI %s'` 复查。首次立项提交 `bb4592b`，行为契约、库测试、独立参照在产品实现提交 `b2e3920` 之前。独立复核定位了带守卫的分支、短路表达式、正则别名、带括号接收者、UTF-16 代理对、默认长度优先排序及文件名字节碰撞等反例，已缩小并添加回归。联测还纠正了可选名字被序列化为数组的问题。参见[调研记录](research.zh.md)和[立项说明](proposal.zh.md)。
 
-**未验证及需本人操作**
+**首次本地验收后的跟进事项**
 
 1. [赛事官网](https://moonbitlang.github.io/Hackathon2026/)要求公开可追踪开发记录。[正式章程](https://bxup9uklfcb.feishu.cn/wiki/Dx4Bwd6D1i3GfHkajQCcF7SznEd)匿名访问跳转登录。请本人优先复核截止时间、项目资格、实质增量、公开记录和交件要求。本地工作已经发生，报名时如实列出，后续增量单列。
-2. 确认 GitHub 与 Mooncakes 账号、Git 提交中的现有身份和公开范围。创建公开仓库，替换 `moon.mod`、`cmd/audit/moon.pkg`、`examples/consumer/moon.pkg`、README 中的 `local/moon-snapshot-audit`，在 `moon.mod` 填写真实 `repository`，重新运行 `moon info`、`moon fmt` 和验证脚本。保留真实历史，推送并观察 CI，再持续记录真实 Issues、PR 与更新。
+2. 已公开提交历史，更新了模块名、消费者导入路径和仓库地址。可运行 `bash scripts/publish.sh --check` 从当前 Git 提交的干净副本复核本地包。
 3. 按官方通知提交申报、加入赛事群并用 GitHub ID 作昵称。领奖前如需登录 MoonBit365，使用报名账号并自行阅读协议。按通知分别完成报名和验收交件。
-4. Mooncakes 发布需要另行授权。发布前复核账号、版本、归属和包清单，发布后在工作区外的空模块通过 `moon add 真实账号/moon-snapshot-audit@实际版本` 安装并运行消费示例。未登录、推送、发布、代填表单或接受协议。
+4. 模块维护者须在自己的终端完成 Mooncakes 登录。发布后从独立项目验证 `moon add littlewangzai-orz/moon-snapshot-audit@0.1.0` 和消费示例。
 
 ## 60 秒中文说明
 

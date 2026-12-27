@@ -2,7 +2,7 @@
 
 在更新 MoonBit 文件快照前，找出可能互相覆盖的测试，并列出每一个调用点。
 
-在已安装 MoonBit 的 Linux / WSL2 仓库根目录执行一次演示。
+演示脚本随 [GitHub 源码仓库](https://github.com/littlewangzai-orz/moon-snapshot-audit) 提供。在已安装 MoonBit 的 Linux / WSL2 环境中，从仓库根目录运行。
 
 ```sh
 ./scripts/demo.sh
@@ -88,7 +88,14 @@ esac
 
 ## 在 MoonBit 中调用
 
-本地模块暂名 `local/moon-snapshot-audit`。消费包的 `moon.pkg` 添加 `import { "local/moon-snapshot-audit" @audit }`，在同一工作区可直接运行 `moon run examples/consumer`。
+在另一个 MoonBit 项目的根目录，可先用以下命令核对注册表版本，再安装依赖。
+
+```sh
+moon view littlewangzai-orz/moon-snapshot-audit@0.1.0
+moon add littlewangzai-orz/moon-snapshot-audit@0.1.0
+```
+
+模块名为 `littlewangzai-orz/moon-snapshot-audit`。消费包的 `moon.pkg` 添加 `import { "littlewangzai-orz/moon-snapshot-audit" @audit }`，在同一工作区可直接运行 `moon run examples/consumer`。
 
 ```moonbit
 fn main {
@@ -99,7 +106,7 @@ fn main {
 }
 ```
 
-`audit` 接收内存源码，可传 `read_errors=` 提供相对路径。`group` 直接接收已解码的 `Array[Reference]`，按记录中不同的有效来源统计文件数。两者都返回 `Report`，不依赖磁盘或外部进程。见[公开接口](pkg.generated.mbti)和[可执行消费示例](examples/consumer/main.mbt)。独立消费模块的实际构建在 `scripts/package_check.py` 中。
+`audit` 接收内存源码，可传 `read_errors=` 提供相对路径。`group` 直接接收已解码的 `Array[Reference]`，按记录中不同的有效来源统计文件数。两者都返回 `Report`，不依赖磁盘或外部进程。见[公开接口](pkg.generated.mbti)和[可执行消费示例](https://github.com/littlewangzai-orz/moon-snapshot-audit/blob/main/examples/consumer/main.mbt)。独立消费模块的实际构建在 `scripts/package_check.py` 中。
 
 ## 验证与来源
 
@@ -110,7 +117,7 @@ python3 scripts/core_sample.py "$cli"
 python3 scripts/upstream.py "$cli"
 ```
 
-脚本、演示夹具和工作流随源码仓库提供，发布包仅含库、CLI、测试、公开文档与许可文件。`verify.sh` 检查格式、native 检查与构建、测试、接口、实际 CLI、固定种子独立参照、发布包文件和独立消费。GitHub Actions 仅需读取权限，已配置，远端未验证。
+脚本、演示夹具和工作流随源码仓库提供，发布包仅含库、CLI、测试、公开文档与许可文件。`verify.sh` 检查格式、native 检查与构建、测试、接口、实际 CLI、固定种子独立参照、发布包文件和独立消费。[GitHub Actions](https://github.com/littlewangzai-orz/moon-snapshot-audit/actions/workflows/ci.yml) 以只读权限在 Linux 运行这些检查。
 
 实测 `moon 0.1.20261218`、`moonc 1.0.0-rc3+59b6157b9`、同版 core。直接依赖 `moonbitlang/parser 0.4.11`、`moonbitlang/lexer 0.4.6`、`moonbitlang/x 0.5.10`，传递依赖 `moonbitlang/moon_config 0.4.7`、`moonbit-community/prettyprinter 0.4.12`。清单均声明 Apache-2.0，详见 [NOTICE](NOTICE)。本项目采用 [Apache-2.0](LICENSE)。
 
