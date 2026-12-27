@@ -88,6 +88,16 @@ def check(cli, root, files, want):
     proc = run([cli, "--json", root], capture_output=True, timeout=15)
     if proc.returncode != int(bool(conflicts)):
         raise AssertionError((root.name, conflicts, proc.returncode, proc.stdout, proc.stderr))
+    # Recreate the exact same bytes in an independent insertion order.
+    contents = [(root / name, (root / name).read_bytes()) for name in files]
+    Random(f"{SEED}-{root.name}").shuffle(contents)
+    for path, _ in contents:
+        path.unlink()
+    for path, data in contents:
+        path.write_bytes(data)
+    repeated = run([cli, "--json", root], capture_output=True, timeout=15)
+    if (repeated.returncode, repeated.stdout) != (proc.returncode, proc.stdout):
+        raise AssertionError((root.name, "unstable code or JSON after shuffling"))
     report = json.loads(proc.stdout)
     got = {}
     for item in report["targets"]:
