@@ -1,0 +1,4 @@
+test "blue" (ctx : @test.Test) {
+  ctx.writeln("ocean")
+  ctx.snapshot(filename="palette.txt")
+}

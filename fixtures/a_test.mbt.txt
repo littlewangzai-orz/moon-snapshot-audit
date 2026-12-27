@@ -1,0 +1,4 @@
+test "red" (t : @test.Test) {
+  t.writeln("apple")
+  t.snapshot(filename="palette.txt")
+}
