@@ -124,9 +124,26 @@ impl @syntax.IterVisitor for AuditVisitor with fn visit_Expr(self, expr) {
       binders.any(b => b.0.name == ctx) ||
       condition.map_or(false, c => condition_binds(c, ctx))
     ListComprehension(..) => has_binder(expr, ctx)
-    Infix(lhs~, ..) => condition_binds(lhs, ctx)
-    If(cond~, ..) | Guard(cond~, ..) | While(loop_cond=cond, ..) =>
-      condition_binds(cond, ctx)
+    Infix(lhs~, rhs~, ..) if condition_binds(lhs, ctx) => {
+      self.visit_Expr(lhs)
+      let branch = { ..self, uncertain: true, }
+      branch.visit_Expr(rhs)
+      return
+    }
+    If(cond~, ifso~, ifnot~, ..)
+    | Guard(cond~, body=ifso, otherwise=ifnot, ..)
+    | While(loop_cond=cond, loop_body=ifso, while_else=ifnot, ..) if condition_binds(
+        cond, ctx,
+      ) => {
+      // Successful patterns bind only in the successful branch.
+      self.visit_Expr(cond)
+      let branch = { ..self, uncertain: true, }
+      branch.visit_Expr(ifso)
+      if ifnot is Some(other) {
+        self.visit_Expr(other)
+      }
+      return
+    }
     Quantifier(binder~, ..) => binder.name == ctx
     _ => false
   }

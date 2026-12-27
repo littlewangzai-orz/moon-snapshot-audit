@@ -145,16 +145,33 @@ fn AuditVisitor::record(
     [{ kind: Labelled(_), value, }] => literal(value)
     _ => None
   }
-  if self.uncertain || raw is None {
-    let reason = if self.uncertain {
-      "The test parameter may be shadowed here."
-    } else {
-      "Cannot determine a single literal snapshot filename."
-    }
-    self.issues.push(hint("SA002", self.file, self.name, call, reason))
+  if self.uncertain {
+    let issue = hint(
+      "SA002",
+      self.file,
+      self.name,
+      call,
+      "The test parameter may be shadowed here.",
+    )
+    self.issues.push({
+      ..issue,
+      suggestion: "Check the receiver or rename the inner binding.",
+    })
     return
   }
-  guard decode(raw.unwrap()) is Some(filename) else {
+  guard raw is Some(spelling) else {
+    self.issues.push(
+      hint(
+        "SA002",
+        self.file,
+        self.name,
+        call,
+        "Cannot determine a single literal snapshot filename.",
+      ),
+    )
+    return
+  }
+  guard decode(spelling) is Some(filename) else {
     self.issues.push(
       problem(self.file, call, "Invalid string escape in snapshot filename."),
     )

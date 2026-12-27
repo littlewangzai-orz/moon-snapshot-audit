@@ -276,3 +276,42 @@ test "conflicting named arguments and invalid test names" {
   assert_eq(invalid.exit_code(), 2)
   assert_eq(invalid.summary.targets, 0)
 }
+
+///|
+test "a successful pattern does not shadow the parameter in else" {
+  let report = scan(
+    (
+      #|test "arms" (t : @test.Test) {
+      #|  if Some(1) is Some(t) {
+      #|    t.snapshot(filename="bad")
+      #|  } else {
+      #|    t.snapshot(filename="good")
+      #|  }
+      #|}
+    ),
+  )
+  assert_eq(report.targets.map(t => t.path), ["__snapshot__/good"])
+  assert_eq(report.targets[0].owners[0].calls[0].line, 5)
+  assert_eq(report.summary.hints, 1)
+}
+
+///|
+test "a read failure does not mask other files, hints or conflicts" {
+  let text =
+    #|test "same" (t : @test.Test) {
+    #|  t.snapshot(filename="shared")
+    #|  t.snapshot(filename=n)
+    #|  t.snapshot(filename="/outside")
+    #|}
+  let a = Source::{ path: "file.mbt", text, }
+  let b = Source::{ path: "b.mbt", text, }
+  let r = audit([a, b], read_errors=["d", "a"])
+  assert_eq(r.exit_code(), 2)
+  assert_eq(r.summary.conflicts, 1)
+  assert_eq(r.summary.errors, 2)
+  assert_eq(r.summary.hints, 4)
+  assert_eq(
+    Json(r).stringify(),
+    Json(audit([b, a], read_errors=["a", "d"])).stringify(),
+  )
+}
