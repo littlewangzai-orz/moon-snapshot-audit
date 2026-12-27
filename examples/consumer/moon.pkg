@@ -1,0 +1,5 @@
+import {
+  "local/moon-snapshot-audit" @audit,
+}
+
+pkgtype(kind: "executable")

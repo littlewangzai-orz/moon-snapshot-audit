@@ -1,0 +1,24 @@
+# Only the importable library, native command, tests and public documentation.
+*
+!/LICENSE
+!/NOTICE
+!/README.md
+!/moon.mod
+!/moon.pkg
+!/pkg.generated.mbti
+!/audit.mbt
+!/audit_wbtest.mbt
+!/group.mbt
+!/scope.mbt
+!/literal.mbt
+!/model.mbt
+!/cmd/
+!/cmd/audit/
+!/cmd/audit/moon.pkg
+!/cmd/audit/main.mbt
+!/cmd/audit/scan.mbt
+!/cmd/audit/pkg.generated.mbti
+!/docs/
+!/docs/proposal.zh.md
+!/docs/research.zh.md
+!/docs/acceptance.zh.md

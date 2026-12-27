@@ -57,8 +57,11 @@ def observe(root, shared):
             raise RuntimeError("Inconsistent exit status and test counts")
         if failed and (not shared or "expect test failed" not in output):
             raise RuntimeError("Unexpected failure. Inspect the output above.")
-        for path in sorted((root / "__snapshot__").glob("*.txt")):
-            print(f"{path.name} = {path.read_bytes()!r}")
+        snapshots = {p.name: p.read_bytes() for p in sorted((root / "__snapshot__").glob("*.txt"))}
+        for name, data in snapshots.items():
+            print(f"{name} = {data!r}")
+        if not shared and snapshots != {"palette.txt": b"apple\n", "ocean.txt": b"ocean\n"}:
+            raise AssertionError(f"Unexpected fixed snapshots {snapshots}")
 
 
 def main():
