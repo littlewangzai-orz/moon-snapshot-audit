@@ -1,0 +1,83 @@
+// Generated file, DON'T EDIT IT
+package "local/moon-snapshot-audit"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn audit(Array[Source], read_errors? : Array[String]) -> Report
+
+pub fn group(Array[Reference]) -> Report
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub struct Diagnostic {
+  code : String
+  message : String
+  suggestion : String
+  file : String
+  line : Int32
+  column : Int32
+  test_name : String?
+  target : String?
+  owners : Array[Owner]
+}
+
+pub struct Owner {
+  file : String
+  name : String?
+  declaration : Position
+  calls : Array[Position]
+}
+pub impl @json.ToJson for Owner
+
+#derive(Compare, Eq, Hash, @json.ToJson)
+pub(all) struct Position {
+  line : Int32
+  column : Int32
+}
+
+pub(all) struct Reference {
+  file : String
+  name : String?
+  declaration : Position
+  call : Position
+  filename : String
+}
+
+#derive(@json.ToJson)
+pub struct Report {
+  schema_version : Int32
+  summary : Summary
+  targets : Array[Target]
+  diagnostics : Array[Diagnostic]
+  notice : String?
+}
+pub fn Report::exit_code(Self) -> Int32
+
+pub(all) struct Source {
+  path : String
+  text : String
+}
+
+#derive(@json.ToJson)
+pub struct Summary {
+  files : Int32
+  targets : Int32
+  conflicts : Int32
+  hints : Int32
+  errors : Int32
+}
+
+#derive(@json.ToJson)
+pub struct Target {
+  path : String
+  owners : Array[Owner]
+}
+
+// Type aliases
+
+// Traits

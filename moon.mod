@@ -1,4 +1,5 @@
 name = "local/moon-snapshot-audit"
+
 version = "0.1.0"
 
 import {
@@ -8,7 +9,11 @@ import {
 }
 
 readme = "README.md"
+
 license = "Apache-2.0"
+
 preferred_target = "native"
+
 keywords = [ "snapshot", "testing", "audit" ]
+
 description = "Read-only static ownership audit for MoonBit file snapshots."
