@@ -57,10 +57,10 @@ install -Dm755 "$cli" "$HOME/.local/bin/moon-snapshot-audit"
 ## 怎样确定归属
 
 1. 递归读普通 UTF-8 `.mbt` 文件，包括普通源码、`_test.mbt` 和 `_wbtest.mbt`。跳过 `.git`、`.mooncakes`、`_build`、`target`、`node_modules`、`__snapshot__` 及符号链接。显式输入含链接、不可读或文件类型不支持时返回 2。目录是相对路径根，单文件以其父目录为根。支持可无损表示为 UTF-8 的路径，源路径不能含控制字符。假设扫描期间文件树稳定，检查文件类型和读取是分开的操作。
-2. 用 [parser](https://mooncakes.io/docs/moonbitlang/parser) 的 `parse_string` 和 [IterVisitor](https://mooncakes.io/docs/moonbitlang/parser/syntax) 访问顶层 `test`。识别显式首个位置参数，例如 `(ctx : @test.Test)`、`(ctx : Test)` 或未写类型的 `(ctx)`，以及对它的直接 `ctx.snapshot(filename="...")`。支持括号、类型约束、分行、注释、匿名测试和嵌套条件。不把普通函数、字符串、注释或其他接收者计作所有者。已知局部遮蔽剔除，无法可靠消歧时提示。
-3. 文件名先解码双引号字符串里的转义，例如 `a\u002eb` 与 `a.b` 相同。以 `/` 分段，保留大小写、空格、反斜杠和 Unicode 原貌。拒绝绝对路径、任意 `..` 段、C0/C1 控制字符及 DEL。去掉空段、单独的 `.` 段，结果为空也拒绝。内部重复分隔符及末尾空段按同一规则消去。按 **源文件父目录 / __snapshot__ / 归一化文件名** 分组。例如 `lib/a.mbt` 中的 `./d//p` 指向 `lib/__snapshot__/d/p`，不会和 `other/a.mbt` 的同名文件合并。仅作词法处理，不检查目标是否存在、可写或实际指向同一 inode。
-4. 测试身份由源文件和 AST 声明起点决定，附有属性时起点可能包含属性。一个测试重复使用目标仍保留每一处调用，两个以上不同测试共用才产生一条 SA001。位置从 1 开始，调用锚定接收表达式起点。列数按 Unicode 码点计，不按字节、UTF-16 长度或显示宽度计。`  ignore("中🍀"); ctx.snapshot(` 中的 `ctx` 从第 17 列开始，CRLF 算一次换行。
-5. 不做完整类型推断、导入别名解析、跨函数或运行时分支分析。通过别名、包装函数、链式返回值间接调用可能漏报。不同构建条件下互斥的测试仍可能同时列出。多行字符串语法、拼接、插值、变量和参数简写不推测结果。二进制文件、Markdown 内嵌测试不在范围内。解析器并非完整编译器，有语法报告的文件整体丢弃，其余文件继续分析。
+2. 用 [parser](https://mooncakes.io/docs/moonbitlang/parser) 的 `parse_string` 和 [IterVisitor](https://mooncakes.io/docs/moonbitlang/parser/syntax) 访问顶层 `test`。识别显式首个位置参数，例如 `(ctx : @test.Test)`、`(ctx : Test)` 或未写类型的 `(ctx)`。支持 `ctx.snapshot(filename="...")`、`@test.Test::snapshot(ctx, filename="...")`，以及用 `|>` 或 `<|` 传入测试参数的全限定调用。处理括号、类型约束、分行、匿名测试及嵌套条件。排除注释、普通字符串和无关接收者。循环和列表推导式按作用域分别检查迭代源、初值、循环体与结束分支。确定被局部变量遮蔽时忽略，无法消歧时提示。
+3. 文件名先解码双引号字符串里的转义，例如 `a\u002eb` 与 `a.b` 相同。以 `/` 分段，保留大小写、空格、反斜杠和 Unicode 原貌。拒绝绝对路径、任意 `..` 段、C0/C1 控制字符及 DEL。合并内部重复分隔符，去掉内部或开头的 `.` 段。空路径、以 `/` 或 `/.` 结尾的目录路径报告 SA003，不参与文件分组。按 **源文件父目录 / __snapshot__ / 归一化文件名** 分组。例如 `lib/a.mbt` 中的 `./d//p` 指向 `lib/__snapshot__/d/p`，不会和 `other/a.mbt` 的同名文件合并。仅作词法处理，不检查目标是否存在、可写或实际指向同一 inode。
+4. 测试身份由源文件和 AST 声明起点决定，附有属性时起点可能包含属性。一个测试重复使用目标仍保留每一处调用，两个以上不同测试共用才产生一条 SA001。位置从 1 开始，调用位置取整个调用表达式的起点，管道取整条管道表达式的起点。列数按 Unicode 码点计，不按字节、UTF-16 长度或显示宽度计。`  ignore("中🍀"); ctx.snapshot(` 中的 `ctx` 从第 17 列开始，CRLF 算一次换行。
+5. 不做完整类型推断、导入别名解析、跨函数或运行时分支分析。未指定包名的 `Test::snapshot` 可能来自其他类型，不作匹配。通过别名、包装函数、链式返回值间接调用可能漏报。不同构建条件下互斥的测试仍可能同时列出。多行字符串语法、拼接、插值、变量和参数简写不推测结果。二进制文件、Markdown 内嵌测试不在范围内。解析器并非完整编译器，有语法报告的文件整体丢弃，其余文件继续分析。
 
 ## 诊断与 CI
 
@@ -68,7 +68,7 @@ install -Dm755 "$cli" "$HOME/.local/bin/moon-snapshot-audit"
 | --- | --- | --- |
 | SA001 | 多个测试共用一个目标 | 每个测试使用独立文件名，或人工审查有意的共享 |
 | SA002 | 动态名称、非单一字面量或接收者可能被遮蔽 | 检查变量作用域，尽可能用明确的字面量 |
-| SA003 | 不支持的快照路径 | 改为安全的非空相对文件名 |
+| SA003 | 不支持的快照路径 | 使用非空相对文件名，避免以 `/` 或 `/.` 结尾 |
 | SA004 | 读取或解析失败，分析不完整 | 核查所列源码、路径、权限与编码后复扫 |
 
 退出码 **0** 表示完成且无共享，允许提示。**1** 表示有共享。**2** 表示参数错误或扫描不完整，优先级最高。合法扫描的 `--json` 在 0、1、2 下都输出可解析的报告，参数错误另看 `--help`。已安装命令并加入 PATH 后，在待查仓库的 CI 步骤里可运行以下脚本。
@@ -112,9 +112,11 @@ fn main {
 
 ```sh
 ./scripts/verify.sh
-# 以下两项独立运行。第一项联网下载固定样本，第二项仅更新自建临时模块。
+# 可选。前两项联网获取固定版本源码，只扫描临时副本，不执行下载的代码。
 python3 scripts/core_sample.py "$cli"
-python3 scripts/upstream.py "$cli"
+python3 scripts/official_samples.py "$cli"
+# 在自建临时模块中实际更新与复跑。省略 --variants 只运行原始案例。
+python3 scripts/upstream.py "$cli" --variants
 ```
 
 脚本、演示夹具和工作流随源码仓库提供，发布包仅含库、CLI、测试、公开文档与许可文件。`verify.sh` 检查格式、native 检查与构建、测试、接口、实际 CLI、固定种子独立参照、发布包文件和独立消费。[GitHub Actions](https://github.com/littlewangzai-orz/moon-snapshot-audit/actions/workflows/ci.yml) 以只读权限在 Linux 运行这些检查。

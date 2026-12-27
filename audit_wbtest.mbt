@@ -315,3 +315,162 @@ test "a read failure does not mask other files, hints or conflicts" {
     Json(audit([b, a], read_errors=["a", "d"])).stringify(),
   )
 }
+
+///|
+test "foreach source runs before the pattern binds the test parameter" {
+  let r = scan(
+    (
+      #|test "outer" (t : @test.Test) {
+      #|  t.writeln("apple")
+      #|  for t in { t.snapshot(filename="result.txt"); [1] } { ignore(t) }
+      #|}
+      #|test "other" (t : @test.Test) {
+      #|  t.writeln("ocean")
+      #|  t.snapshot(filename="result.txt")
+      #|}
+    ),
+  )
+  assert_eq(r.exit_code(), 1)
+  assert_eq(r.summary.hints, 0)
+  assert_eq(r.diagnostics[0].code, "SA001")
+  assert_eq(r.targets[0].owners.map(o => o.calls[0].line), [3, 7])
+}
+
+///|
+test "foreach pattern ends before nobreak, loop state does not" {
+  let r = scan(
+    (
+      #|test "scope" (t : @test.Test) {
+      #|  for t in xs; i = { t.snapshot(filename="ok"); 0 } {
+      #|    t.snapshot(filename="masked")
+      #|    continue i + 1
+      #|  } nobreak { t.snapshot(filename="ok") }
+      #|  for i in xs; t = other {
+      #|    t.snapshot(filename="masked")
+      #|  } nobreak { t.snapshot(filename="masked") }
+      #|  t.snapshot(filename="ok")
+      #|}
+    ),
+  )
+  assert_eq(r.summary.errors, 0)
+  assert_eq(r.targets.map(t => t.path), ["__snapshot__/ok"])
+  assert_eq(r.targets[0].owners[0].calls.map(c => c.line), [2, 5, 9])
+}
+
+///|
+test "classic for initializers see the outer scope and condition bindings end before nobreak" {
+  let r = scan(
+    (
+      #|test "scope" (t : @test.Test) {
+      #|  for t = 0, i = { t.snapshot(filename="ok"); 0 }; t < 1; t = t + 1, i = i + 1 {
+      #|    t.snapshot(filename="masked")
+      #|  } nobreak { t.snapshot(filename="masked") }
+      #|  for i = 0; Some(1) is Some(t) && i < 1; i = i + 1 {
+      #|    t.snapshot(filename="masked")
+      #|  } nobreak { t.snapshot(filename="ok") }
+      #|}
+    ),
+  )
+  assert_eq(r.summary.errors, 0)
+  assert_eq(r.targets.map(t => t.path), ["__snapshot__/ok"])
+  assert_eq(r.targets[0].owners[0].calls.map(c => c.line), [2, 7])
+}
+
+///|
+test "comprehension initializers, guards and body bindings have separate scopes" {
+  let r = scan(
+    (
+      #|test "comp" (t : @test.Test) {
+      #|  ignore([for t in { t.snapshot(filename="ok"); [1] } => t])
+      #|  ignore([for t = { t.snapshot(filename="ok"); 1 }; t < 2; t = t + 1 => t])
+      #|  ignore([for i in [1] if { t.snapshot(filename="ok"); Some(i) } is Some(t) => t])
+      #|  ignore([for i in [1] => { t.snapshot(filename="ok"); let t = i; t }])
+      #|  ignore([for t in xs => t.snapshot(filename="masked")])
+      #|}
+    ),
+  )
+  assert_eq(r.summary.errors, 0)
+  assert_eq(r.targets.map(t => t.path), ["__snapshot__/ok"])
+  assert_eq(r.targets[0].owners[0].calls.map(c => c.line), [2, 3, 4, 5])
+}
+
+///|
+test "qualified method calls and pipes join dot calls exactly once" {
+  let r = scan(
+    (
+      #|test "typed" (t : @test.Test) {
+      #|  @test.Test::snapshot(filename="x", (t : @test.Test))
+      #|}
+      #|test "pipe" (ctx : @test.Test) {
+      #|  ctx |> @test.Test::snapshot(filename="./x")
+      #|}
+      #|test "dot" (t : @test.Test) { t.snapshot(filename="x") }
+    ),
+  )
+  assert_eq(r.exit_code(), 1)
+  assert_eq(r.summary.hints, 0)
+  assert_eq(r.summary.conflicts, 1)
+  let owners = r.targets[0].owners
+  assert_eq(owners.map(o => o.calls.length()), [1, 1, 1])
+  assert_eq(owners.map(o => o.calls[0].line), [2, 5, 7])
+  assert_eq(owners[0].calls[0].column, 3)
+  assert_eq(owners[1].calls[0].column, 3)
+}
+
+///|
+test "qualified calls check the package, method, receiver and binding" {
+  let r = scan(
+    (
+      #|test "qualified" (t : @test.Test) {
+      #|  @other.Test::snapshot(t, filename="wrong")
+      #|  @test.Test::other(t, filename="wrong")
+      #|  @test.Test::snapshot(other, filename="wrong")
+      #|  other |> @test.Test::snapshot(filename="wrong")
+      #|  @test.Test::snapshot(t, filename=name)
+      #|  @test.Test::snapshot(t, filename="ok")
+      #|  let t = other
+      #|  @test.Test::snapshot(t, filename="masked")
+      #|}
+    ),
+  )
+  assert_eq(r.exit_code(), 0)
+  assert_eq(r.targets.map(t => t.path), ["__snapshot__/ok"])
+  assert_eq(r.summary.hints, 1)
+  assert_eq(r.diagnostics[0].line, 6)
+}
+
+///|
+test "a path ending at a directory cannot own a snapshot file" {
+  let r = scan(
+    (
+      #|test "invalid" (t : @test.Test) {
+      #|  t.snapshot(filename="x/")
+      #|  t.snapshot(filename="x//.")
+      #|  t.snapshot(filename="x/./")
+      #|}
+      #|test "file" (t : @test.Test) { t.snapshot(filename="./x") }
+    ),
+  )
+  assert_eq(r.exit_code(), 0)
+  assert_eq(r.summary.hints, 3)
+  assert_true(r.diagnostics.all(d => d.code == "SA003"))
+  assert_eq(r.targets[0].owners.length(), 1)
+}
+
+///|
+test "reverse pipes use the right operand as the snapshot receiver" {
+  let r = scan(
+    (
+      #|test "pipe" (t : @test.Test) {
+      #|  @test.Test::snapshot(filename="x") <| t
+      #|  @test.Test::snapshot(filename="ignored") <| other
+      #|}
+      #|test "other" (t : @test.Test) { t.snapshot(filename="x") }
+    ),
+  )
+  assert_eq(r.exit_code(), 1)
+  assert_eq(r.summary.targets, 1)
+  assert_eq(r.summary.hints, 0)
+  assert_eq(r.targets[0].owners.map(o => o.calls[0].line), [2, 5])
+  assert_eq(r.targets[0].owners[0].calls[0].column, 3)
+}

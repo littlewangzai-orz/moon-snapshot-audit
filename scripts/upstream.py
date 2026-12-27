@@ -22,7 +22,7 @@ def run(root, *args):
     return result
 
 
-def audit(root, binary, shared):
+def audit(root, binary, shared, red_column=3):
     result = run(root, binary, "--json", ".")
     report = json.loads(result.stdout)
     conflicts = int(shared)
@@ -39,7 +39,7 @@ def audit(root, binary, shared):
         for t in report["targets"] for o in t["owners"] for c in o["calls"]
     )
     if calls != sorted([
-        (PALETTE, "a_test.mbt", "red", 3, 3),
+        (PALETTE, "a_test.mbt", "red", 3, red_column),
         (PALETTE if shared else OCEAN, "b_test.mbt", "blue", 3, 3),
     ]):
         raise AssertionError(f"Unexpected references {calls}")
@@ -64,25 +64,62 @@ def observe(root, shared):
             raise AssertionError(f"Unexpected fixed snapshots {snapshots}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=Path)
-    binary = str(parser.parse_args().binary.resolve(strict=True))
+# Each expression invokes exactly one snapshot on the outer test context.
+# The ^ marker anchors expected positions independently of the parser.
+VARIANTS = {
+    'foreach': 'for t in { ^t.snapshot(filename="palette.txt"); [1] } { ignore(t) }',
+    'foreach-init': 'for t in [1]; i = { ^t.snapshot(filename="palette.txt"); 0 } { ignore(t); continue i+1 } nobreak { ignore(i) }',
+    'foreach-end': 'for t in [1] { ignore(t) } nobreak { ^t.snapshot(filename="palette.txt") }',
+    'classic': 'for t = 0, i = { ^t.snapshot(filename="palette.txt"); 0 }; t < 1; t = t + 1, i = i + 1 {ignore(t); ignore(i)}',
+    'classic-end': 'for i = 0; Some(1) is Some(t) && i < 1; i = i + 1 { ignore(t) } nobreak { ^t.snapshot(filename="palette.txt") }',
+    'comp-in': 'ignore([for t in { ^t.snapshot(filename="palette.txt"); [1] } => t])',
+    'comp-for': 'ignore([for t = { ^t.snapshot(filename="palette.txt"); 1 }; t < 2; t = t + 1 => t])',
+    'comp-guard': 'ignore([for i in [1] if { ^t.snapshot(filename="palette.txt"); Some(i) } is Some(t) => t])',
+    'comp-let': 'ignore([for i in [1] => { ^t.snapshot(filename="palette.txt"); let t = i; t }])',
+    'method': '^@test.Test::snapshot(t, filename="palette.txt")',
+    'method-order': '^@test.Test::snapshot(filename="palette.txt", (t : @test.Test))',
+    'pipe': '^t |> @test.Test::snapshot(filename="palette.txt")',
+    'revpipe': '^@test.Test::snapshot(filename="palette.txt") <| t',
+}
+
+
+def exercise(binary, expression=None):
     with tempfile.TemporaryDirectory(prefix="moon-upstream-") as directory:
         root = Path(directory)
         (root / "moon.mod").write_text('name = "local/snapshot-probe"\nversion = "0.1.0"\n')
         (root / "moon.pkg").write_text('import { "moonbitlang/core/test" } for "test"\n')
         for filename in ("a_test.mbt", "b_test.mbt"):
             shutil.copyfile(FIXTURES / (filename + ".txt"), root / filename)
-        run(root, "moon", "version", "--all").check_returncode()
+        red_column = 3
+        if expression is not None:
+            red = root / "a_test.mbt"
+            before, call = expression.split("^")
+            red_column += len(before)
+            red.write_text(red.read_text().replace(
+                't.snapshot(filename="palette.txt")', before + call))
         print("\nShared target")
-        audit(root, binary, True)
+        audit(root, binary, True, red_column)
         observe(root, True)
         print("\nSeparate targets")
         blue = root / "b_test.mbt"
         blue.write_text(blue.read_text().replace('"palette.txt"', '"ocean.txt"'))
-        audit(root, binary, False)
+        audit(root, binary, False, red_column)
         observe(root, False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--variants", action="store_true",
+                        help="Also check loops, comprehensions, qualified calls and pipes")
+    args = parser.parse_args()
+    binary = str(args.binary.resolve(strict=True))
+    run(Path.cwd(), "moon", "version", "--all").check_returncode()
+    exercise(binary)
+    if args.variants:
+        for name, expression in VARIANTS.items():
+            print(f"\nCase: {name}")
+            exercise(binary, expression)
 
 
 if __name__ == "__main__":

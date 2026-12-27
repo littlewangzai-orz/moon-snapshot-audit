@@ -4,6 +4,15 @@
 
 **发布准备**　[公开仓库](https://github.com/littlewangzai-orz/moon-snapshot-audit) 的[首次远端 CI](https://github.com/littlewangzai-orz/moon-snapshot-audit/actions/runs/52081714353) 已通过。正式模块名为 `littlewangzai-orz/moon-snapshot-audit`。注册表发布状态请用 `moon view littlewangzai-orz/moon-snapshot-audit@0.1.0` 查询。
 
+## 作用域与调用方式回归验证
+
+2026-12-27 在同一 Linux native 环境完成。基线为 [4d51a56](https://github.com/littlewangzai-orz/moon-snapshot-audit/commit/4d51a56435451d5f308bfc54d4330a4ee1efe221)。下文首次验收的 16 项测试和历史记录保留供对照。
+
+- 将更新后的测试文件放回基线，原有 16 项通过，新增 8 项均失败。修复后 24 项全部通过。范围包括循环初值、迭代源、`nobreak` 分支、列表推导式、全限定调用、正反管道和目录结尾路径。例子中的 `for t in { t.snapshot(...); [1] }` 在计算待迭代的数组时仍使用外层测试参数，直到进入循环体才绑定新的 `t`。
+- 在 14 个独立临时模块中分别运行原始用例和 13 种写法。每组共用路径时，预检都报告 SA001，更新通过 2/2，普通复跑通过 1/2。仅将第二个测试改用独立文件后，每组预检都返回 0，更新与复跑均通过 2/2。脚本校验审计结果、位置和拆分后的实际输出。共享情况下的执行结果为本次观察，后续 MoonBit 版本可能改变这一行为。
+- [官方样本脚本](../scripts/official_samples.py) 从 core、moon、moonbit-docs、moonlex、moonyacc、parser 和 regexp.mbt 选取 10 个文件。逐个校验文件摘要后，核对 15 处调用的路径和坐标。原样为零冲突，临时修改文件名及目录后准确检出两组冲突，恢复后 JSON 与原样逐字节一致。本次用固定版本的本地副本执行，未运行第三方代码。
+- 另对本机 SDK 的 core 执行只读扫描，1,726 份源码中检出 3 个目标，无共享或解析错误。跨 8 个仓库抽取的 36 份文件中，33 份可解析，另有两份官方错误示例和一份旧版 `derive` 语法产生 6 条解析诊断，正确返回 2。这批样本只作兼容性观察，不计为全部通过。与前述固定用例有重叠。
+
 ## 从源码仓库复跑
 
 ```bash
@@ -14,7 +23,8 @@ moon update
 ./scripts/verify.sh
 cli="$PWD/_build/native/debug/build/cmd/audit/audit.exe"
 python3 scripts/core_sample.py "$cli"
-python3 scripts/upstream.py "$cli"
+python3 scripts/official_samples.py "$cli"
+python3 scripts/upstream.py "$cli" --variants
 ```
 
 ```text
@@ -23,7 +33,9 @@ moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~/.moon/bin/moonc
 moonrun 0.1.20261218 (6ec65ea 2026-12-18) ~/.moon/bin/moonrun
 ```
 
-## 功能和证据
+可选离线模式使用 `python3 scripts/official_samples.py "$cli" --source-dir <源码根目录>`。根目录下按仓库名和原始路径放置文件，版本和 SHA-256 见脚本的 `REVS`、`SAMPLES`。
+
+## 首次验收的功能和证据
 
 表中源文件及脚本路径相对仓库根目录，`$cli` 用上面的赋值。每项都对实际值作断言。
 

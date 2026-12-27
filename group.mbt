@@ -1,11 +1,15 @@
 ///|
 /// Normalize lexically, without resolving any path on disk.
-fn relative(raw : String) -> Result[String, String] {
+fn relative(raw : String, snapshot~ : Bool = false) -> Result[String, String] {
   if raw.has_prefix("/") {
     return Err("absolute path")
   }
   if raw.iter().any(c => c.is_control()) {
     return Err("control character")
+  }
+  // A terminal directory marker is not equivalent to the file it follows.
+  if snapshot && (raw.has_suffix("/") || raw.has_suffix("/.")) {
+    return Err("expected a file, got a directory path")
   }
   let parts = []
   for part in raw.split("/") {
@@ -51,7 +55,7 @@ fn hint(
     column: pos.column,
     test_name: name,
     message: reason,
-    suggestion: "Use a nonempty relative filename string literal without '..' segments or control characters.",
+    suggestion: "Use a nonempty relative file literal. Avoid parent segments, control characters and directory endings.",
     target: None,
     owners: [],
   }
@@ -104,7 +108,7 @@ fn finish(
   let groups : Map[String, Map[(String, Position), Owner]] = Map([])
   refs.sort_by_key(r => (r.file, r.declaration, r.name, r.call))
   for r in refs {
-    let filename = match relative(r.filename) {
+    let filename = match relative(r.filename, snapshot=true) {
       Ok(value) => value
       Err(reason) => {
         issues.push(
