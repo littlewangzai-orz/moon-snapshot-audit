@@ -133,7 +133,12 @@ fn finish(
   let targets : Array[Target] = []
   for path, by_test in groups {
     let owners = by_test.values().to_array()
-    owners.sort_by_key(o => (o.file, o.declaration))
+    owners.sort_by((a, b) => {
+      match a.file.lexical_compare(b.file) {
+        0 => Compare::compare(a.declaration, b.declaration)
+        order => order
+      }
+    })
     for owner in owners {
       owner.calls.sort()
     }
@@ -143,9 +148,15 @@ fn finish(
       issues.push(shared(target))
     }
   }
-  targets.sort_by_key(t => t.path)
-  issues.sort_by_key(d => {
-    (d.file, d.line, d.column, d.code, d.target, d.message, d.test_name)
+  targets.sort_by((a, b) => a.path.lexical_compare(b.path))
+  issues.sort_by((a, b) => {
+    match a.file.lexical_compare(b.file) {
+      0 =>
+        (a.line, a.column, a.code, a.target, a.message, a.test_name).compare(
+          (b.line, b.column, b.code, b.target, b.message, b.test_name),
+        )
+      order => order
+    }
   })
   let errors = issues.count_if(d => d.code == "SA004")
   let conflicts = issues.count_if(d => d.code == "SA001")

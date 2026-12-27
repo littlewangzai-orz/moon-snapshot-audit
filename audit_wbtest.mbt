@@ -174,3 +174,105 @@ test "pure grouping normalizes source spellings and never changes the input" {
   assert_eq(Json(r).stringify(), Json(group([b, c, a])).stringify())
   assert_eq(group([{ ..a, file: "/abs/test.mbt", }]).exit_code(), 2)
 }
+
+///|
+test "guard binders in match arms cannot create shared owners" {
+  let r = scan(
+    (
+      #|test "shadow" (t : @test.Test) {
+      #|  match 1 {
+      #|    _ if Some(1) is Some(t) => t.snapshot(filename="x")
+      #|    _ => ()
+      #|  }
+      #|}
+      #|test "real" (t : @test.Test) { t.snapshot(filename="x") }
+    ),
+  )
+  assert_eq(r.exit_code(), 0)
+  assert_eq(r.targets[0].owners.length(), 1)
+  assert_eq(r.targets[0].owners[0].name, Some("real"))
+  assert_eq(r.diagnostics[0].code, "SA002")
+  assert_eq(r.diagnostics[0].line, 3)
+}
+
+///|
+test "parenthesized direct calls and literal type constraints" {
+  let r = scan(
+    (
+      #|test "direct" (t : @test.Test) {
+      #|  (t).snapshot(filename=("x"))
+      #|  (t : @test.Test).snapshot(filename=("x" : String))
+      #|  (other).snapshot(filename="x")
+      #|}
+    ),
+  )
+  assert_eq(r.summary.targets, 1)
+  assert_eq(r.targets[0].owners[0].calls.map(p => p.line), [2, 3])
+  assert_eq(r.summary.hints, 0)
+}
+
+///|
+test "legacy surrogate pair, octal and hex escapes agree with MoonBit" {
+  let r = scan(
+    (
+      #|test "a\"b" (t : @test.Test) { t.snapshot(filename="\uD83D\uDE80\x2e\o141") }
+      #|test "b" (t : @test.Test) { t.snapshot(filename="🚀.a") }
+    ),
+  )
+  assert_eq(r.exit_code(), 1)
+  assert_eq(r.targets[0].path, "__snapshot__/🚀.a")
+  assert_eq(r.targets[0].owners[0].name, Some("a\"b"))
+}
+
+///|
+test "invalid Unicode scalar discards even valid earlier calls in that file" {
+  for
+    value in [
+      "\\uD800", "\\uDC00", "\\uD800\\u{DC00}", "\\u{110000}", "\\u{}", "\\q",
+    ] {
+    let r = scan(
+      "test (t : @test.Test) { t.snapshot(filename=\"x\"); t.snapshot(filename=\"\{value}\") }",
+    )
+    assert_eq(r.exit_code(), 2)
+    assert_eq(r.summary.targets, 0)
+    assert_eq(r.diagnostics[0].code, "SA004")
+  }
+}
+
+///|
+test "short circuit and regex bindings cannot create false owners" {
+  let r = scan(
+    (
+      #|test "bindings" (t : @test.Test) {
+      #|  ignore(Some(1) is Some(t) && { t.snapshot(filename="x"); true })
+      #|  lexmatch "ab" {
+      #|    (re"a" + (re".+" as t), after=_) => t.snapshot(filename="x")
+      #|    _ => ()
+      #|  }
+      #|  guard [1].all(t => t == 1) else { return }
+      #|  t.snapshot(filename="good")
+      #|}
+    ),
+  )
+  assert_eq(r.summary.errors, 0)
+  assert_eq(r.targets.map(t => t.path), ["__snapshot__/good"])
+  assert_eq(r.targets[0].owners[0].calls[0].line, 8)
+}
+
+///|
+test "conflicting named arguments and invalid test names" {
+  let r = scan(
+    (
+      #|test (t : @test.Test) { t.snapshot(filename="x", filename~) }
+    ),
+  )
+  assert_eq(r.summary.hints, 1)
+  assert_eq(r.summary.targets, 0)
+  let invalid = scan(
+    (
+      #|test "bad\q" (t : @test.Test) { t.snapshot(filename="x") }
+    ),
+  )
+  assert_eq(invalid.exit_code(), 2)
+  assert_eq(invalid.summary.targets, 0)
+}

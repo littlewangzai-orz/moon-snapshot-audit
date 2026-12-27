@@ -41,9 +41,25 @@ pub fn audit(
       }
       guard params.head() is Some(Positional(binder~, ty~)) else { continue }
       guard is_context(ty) else { continue }
+      let test_name = match name {
+        None => None
+        Some((raw, name_loc)) => {
+          guard decode(raw) is Some(decoded) else {
+            local_issues.push(
+              problem(
+                file,
+                position(name_loc),
+                "Invalid string escape in test name.",
+              ),
+            )
+            continue
+          }
+          Some(decoded)
+        }
+      }
       let visitor : AuditVisitor = {
         file,
-        name: name.map(pair => decode(pair.0).unwrap_or(pair.0)),
+        name: test_name,
         declaration: position(loc),
         context: binder.name,
         refs: local_refs,
@@ -95,10 +111,17 @@ priv struct AuditVisitor {
 extend AuditVisitor with @syntax.IterVisitor::{base, visit_Expr}
 
 ///|
-fn literal(expr : @syntax.Expr) -> String? {
+fn unwrapped(expr : @syntax.Expr) -> @syntax.Expr {
   match expr {
+    Group(expr~, group=Paren, ..) | Constraint(expr~, ..) => unwrapped(expr)
+    _ => expr
+  }
+}
+
+///|
+fn literal(expr : @syntax.Expr) -> String? {
+  match unwrapped(expr) {
     Constant(c=String(raw), ..) => Some(raw)
-    Group(expr~, ..) => literal(expr)
     _ => None
   }
 }
@@ -109,16 +132,18 @@ fn AuditVisitor::record(
   args : @list.List[@syntax.Argument],
   call : Position,
 ) -> Unit {
-  let filenames = args.filter_map(arg => {
+  let filenames = args.filter(arg => {
     match arg.kind {
-      Labelled(label) if label.name == "filename" => Some(arg.value)
-      _ => None
+      Labelled(label)
+      | LabelledPun(label)
+      | LabelledOption(label~, ..)
+      | LabelledOptionPun(label~, ..) => label.name == "filename"
+      Positional => false
     }
   })
-  let raw = if filenames.length() == 1 {
-    literal(filenames.head().unwrap())
-  } else {
-    None
+  let raw = match filenames.to_array() {
+    [{ kind: Labelled(_), value, }] => literal(value)
+    _ => None
   }
   if self.uncertain || raw is None {
     let reason = if self.uncertain {

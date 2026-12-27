@@ -11,6 +11,7 @@ extend Bindings with @syntax.IterVisitor::{
   visit_Pattern,
   visit_Expr,
   visit_Parameter,
+  visit_LexScanCasePattern,
 }
 
 ///|
@@ -28,16 +29,51 @@ fn binds(pattern : @syntax.Pattern, context : String) -> Bool {
 }
 
 ///|
-fn condition_binds(expr : @syntax.Expr, context : String) -> Bool {
+fn has_binder(expr : @syntax.Expr, context : String) -> Bool {
   let probe = Bindings::{ context, found: false, }
   probe.visit_Expr(expr)
   probe.found
 }
 
 ///|
+fn condition_binds(expr : @syntax.Expr, context : String) -> Bool {
+  match unwrapped(expr) {
+    Is(pat~, ..) => binds(pat, context)
+    RegexMatch(bindings~, ..) =>
+      has_binder(expr, context) ||
+      bindings.any(b => b.1 is None && b.0.name == context)
+    Infix(lhs~, rhs~, ..) =>
+      condition_binds(lhs, context) || condition_binds(rhs, context)
+    _ => false
+  }
+}
+
+///|
+impl @syntax.IterVisitor for AuditVisitor with fn visit_LexScanCase(
+  self,
+  branch,
+) {
+  let probe = Bindings::{ context: self.context, found: false, }
+  probe.visit_LexScanCasePattern(branch.pat)
+  let ambiguous = probe.found ||
+    branch.bindings.any(b => {
+      b.1.map_or(b.0.name == self.context, v => v.name == self.context)
+    })
+  let visitor = if ambiguous { { ..self, uncertain: true, } } else { self }
+  visitor.visit_Expr(branch.body)
+}
+
+///|
 impl @syntax.IterVisitor for AuditVisitor with fn visit_Case(self, branch) {
   if !binds(branch.pattern, self.context) {
-    @syntax.IterVisitor::visit_Case(self.base(), branch)
+    let visitor = if branch.guard_.map_or(false, g => {
+        condition_binds(g, self.context)
+      }) {
+      { ..self, uncertain: true, }
+    } else {
+      self
+    }
+    @syntax.IterVisitor::visit_Case(visitor.base(), branch)
   }
 }
 
@@ -58,9 +94,9 @@ impl @syntax.IterVisitor for AuditVisitor with fn visit_Func(self, func) {
 impl @syntax.IterVisitor for AuditVisitor with fn visit_Expr(self, expr) {
   let ctx = self.context
   let ambiguous = match expr {
-    DotApply(self=Ident(id~, ..), method_name~, args~, loc~, ..) => {
+    DotApply(self=receiver, method_name~, args~, loc~, ..) => {
       if method_name.name == "snapshot" &&
-        id.name is Ident(name~) &&
+        unwrapped(receiver) is Ident(id={ name: Ident(name~), .. }, ..) &&
         name == ctx {
         self.record(args, position(loc))
       }
@@ -87,14 +123,10 @@ impl @syntax.IterVisitor for AuditVisitor with fn visit_Expr(self, expr) {
     For(binders~, condition~, ..) =>
       binders.any(b => b.0.name == ctx) ||
       condition.map_or(false, c => condition_binds(c, ctx))
-    ListComprehension(..) => condition_binds(expr, ctx)
+    ListComprehension(..) => has_binder(expr, ctx)
+    Infix(lhs~, ..) => condition_binds(lhs, ctx)
     If(cond~, ..) | Guard(cond~, ..) | While(loop_cond=cond, ..) =>
       condition_binds(cond, ctx)
-    LexScan(cases~, ..) =>
-      cases.any(c => {
-        c.bindings.any(b => b.1.map_or(b.0.name == ctx, v => v.name == ctx)) ||
-        (c.pat is Binder(b) && b.name == ctx)
-      })
     Quantifier(binder~, ..) => binder.name == ctx
     _ => false
   }

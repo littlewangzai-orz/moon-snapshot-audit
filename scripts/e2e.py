@@ -7,6 +7,9 @@ import subprocess
 import sys
 import tempfile
 
+if not __debug__:
+    raise RuntimeError("Run the CLI tests with Python assertions enabled")
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = Path(sys.argv[1]).resolve()
 SKIP = {".git", ".mooncakes", "_build", "target", "node_modules", "__snapshot__"}
@@ -113,9 +116,27 @@ def traversal(root):
     assert len(doc["diagnostics"]) == 1 and len(doc["targets"][0]["owners"]) == 3
 
 
+def order_and_encoding(root):
+    folder = root / "order"
+    folder.mkdir()
+    for name in ["z", "abc"]:
+        (folder / (name + ".mbt")).write_text(
+            'test (t : @test.Test) { t.snapshot(filename="' + name +
+            '"); t.snapshot(filename="common") }')
+    doc = report(folder, 1)
+    assert [o["file"] for o in doc["targets"][1]["owners"]] == ["abc.mbt", "z.mbt"]
+    # Linux permits undecodable names. x/fs cannot distinguish these two.
+    (folder / "n\ufffd.mbt").touch()
+    with open(os.fsencode(folder) + b"/n\xff.mbt", "wb") as f:
+        f.write(b'test (t : @test.Test) { t.snapshot(filename="abc") }')
+    mixed = report(folder, 2)
+    assert mixed["summary"]["errors"] > 0 and mixed["summary"]["conflicts"] == 1
+
+
 with tempfile.TemporaryDirectory() as temp:
     demo(Path(temp))
     traversal(Path(temp))
+    order_and_encoding(Path(temp))
 before = inventory(ROOT, {".git", "_build", ".mooncakes"})
 proc = subprocess.run([CLI, "--json", str(ROOT)], capture_output=True, timeout=30)
 assert proc.returncode == 0 and json.loads(proc.stdout)["summary"]["files"] > 0, proc.stdout

@@ -7,6 +7,7 @@ fn decode(raw : String) -> String? {
   }
   let input = raw.to_array()
   let out = StringBuilder()
+  let mut high : Int32? = None
   let mut i = 0
   while i < input.length() {
     let c = input[i]
@@ -57,6 +58,22 @@ fn decode(raw : String) -> String? {
           i += 1
         } else if i - start != width || (esc == 'o' && value > 255) {
           return None
+        }
+        // The compiler also accepts two consecutive fixed-width Unicode
+        // escapes spelling a surrogate pair. Reject every unpaired surrogate.
+        if high is Some(lead) {
+          guard value is (0xDC00..<=0xDFFF) else { return None }
+          value = 0x10000 + (lead - 0xD800) * 1024 + value - 0xDC00
+          high = None
+        } else if !braced && value is (0xD800..<=0xDBFF) {
+          guard i + 2 < input.length() &&
+            input[i] == '\\' &&
+            input[i + 1] == 'u' &&
+            input[i + 2] != '{' else {
+            return None
+          }
+          high = Some(value)
+          continue
         }
         guard value.to_char() is Some(decoded) else { return None }
         out.write_char(decoded)

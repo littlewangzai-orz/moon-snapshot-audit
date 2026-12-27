@@ -23,7 +23,15 @@ fn collect_files(root : String, errors : Array[String]) -> Array[String] {
         continue
       }
     }
+    // x/fs decodes invalid UTF-8 with U+FFFD. Never open an ambiguous
+    // spelling twice or conflate two Linux directory entries.
+    let seen : Map[String, Unit] = Map([])
     for name in names {
+      if seen.contains(name) {
+        errors.push(if dir.is_empty() { name } else { dir + "/" + name })
+        continue
+      }
+      seen[name] = ()
       match name {
         ".git"
         | ".mooncakes"
@@ -47,7 +55,7 @@ fn collect_files(root : String, errors : Array[String]) -> Array[String] {
       }
     }
   }
-  files.sort()
+  files.sort_by(String::lexical_compare)
   files
 }
 
@@ -76,6 +84,6 @@ fn scan(input : String) -> @lib.Report {
     }
     sources.push({ path, text, })
   }
-  errors.sort()
+  errors.sort_by(String::lexical_compare)
   @lib.audit(sources, read_errors=errors)
 }
